@@ -1,0 +1,98 @@
+javascript:(function overZlavu() {
+  const vyber = String(window.getSelection()).trim();
+
+  function naCislo(text) {
+    let hodnota = text.replace(/\s/g, "");
+    if (/^\d{1,3}(?:[.,]\d{3})+[.,]\d{1,2}$/.test(hodnota)) {
+      const desatinnyZnak = hodnota.match(/[.,](?=\d{1,2}$)/)[0];
+      hodnota = hodnota.split(desatinnyZnak === "," ? "." : ",").join("");
+    }
+    return /^\d+(?:[.,]\d{1,2})?$/.test(hodnota)
+      ? Number(hodnota.replace(",", "."))
+      : NaN;
+  }
+
+  function zadajCenu(otazka, minimum) {
+    while (true) {
+      const vstup = prompt(otazka);
+      if (vstup === null) return null;
+      const cena = naCislo(vstup);
+      if (Number.isFinite(cena) && cena >= minimum) return cena;
+      alert("Zadaj platnú cenu bez symbolu meny.");
+    }
+  }
+
+  const suma = /\d+(?:[ \u00a0\u202f]\d{3}(?!\d))*(?:[.,]\s*\d+)*/.source;
+  const mena = /(?:EUR|€|CZK|Kč|USD|\$|GBP|£)/.source;
+  const vzorCeny = new RegExp(
+    `(${mena})\\s*(${suma})|(${suma})\\s*(${mena})`, "gi"
+  );
+  const symboly = { EUR: "€", CZK: "KČ", USD: "$", GBP: "£" };
+  const meny = new Set();
+  let ceny = [];
+
+  for (const zhoda of vyber.matchAll(vzorCeny)) {
+    const jednotka = (zhoda[1] || zhoda[4]).toUpperCase();
+    meny.add(symboly[jednotka] || jednotka);
+    ceny.push(naCislo(zhoda[2] || zhoda[3]));
+  }
+
+  if (meny.size > 1) {
+    alert("Označ dve ceny v rovnakej mene.");
+    return;
+  }
+
+  const vzorPercent = /(\d+(?:[.,]\d+)?)\s*%/g;
+  const percenta = [...vyber.matchAll(vzorPercent)];
+  if (ceny.length === 0) {
+    const bezPercent = vyber.replace(vzorPercent, "");
+    ceny = (bezPercent.match(new RegExp(suma, "g")) || []).map(naCislo);
+  }
+  if (ceny.length > 2) ceny = [...new Set(ceny)];
+
+  let povodnaCena;
+  let aktualnaCena;
+  if (ceny.length === 2 && ceny.every(Number.isFinite) && Math.max(...ceny) > 0) {
+    povodnaCena = Math.max(...ceny);
+    aktualnaCena = Math.min(...ceny);
+  } else {
+    povodnaCena = zadajCenu("Pôvodná cena bez meny", 0.01);
+    if (povodnaCena === null) return;
+    aktualnaCena = zadajCenu("Aktuálna cena bez meny", 0);
+    if (aktualnaCena === null) return;
+  }
+
+  let udajObchodu = percenta.length === 1 ? percenta[0][1] : "";
+  if (!vyber) {
+    udajObchodu = (prompt("Zľava obchodu v % (voliteľné)") || "")
+      .trim().replace(/^[−–-]\s*/, "").replace(/\s*%$/, "");
+  }
+
+  const povodneCenty = Math.round(povodnaCena * 100);
+  const usporaCenty = povodneCenty - Math.round(aktualnaCena * 100);
+  const zlava = (usporaCenty / povodneCenty) * 100;
+  const format = cislo => cislo.toLocaleString("sk-SK", {
+    maximumFractionDigits: 2
+  });
+
+  const vysledok = [
+    `Pôvodná cena: ${format(povodnaCena)}`,
+    `Aktuálna cena: ${format(aktualnaCena)}`,
+    `Úspora: ${format(usporaCenty / 100)}`,
+    `Vypočítaná zľava: ${format(zlava)} %`
+  ];
+
+  if (udajObchodu) {
+    const uvedenaZlava = naCislo(udajObchodu);
+    if (!Number.isFinite(uvedenaZlava) || uvedenaZlava > 100) {
+      vysledok.push("Neplatné percento uvedené obchodom.");
+    } else {
+      const pocetMiest = (udajObchodu.split(/[.,]/)[1] || "").length;
+      const sedí = Number(zlava.toFixed(pocetMiest)) === uvedenaZlava;
+      vysledok.push(`Zľava obchodu: ${udajObchodu} %`);
+      vysledok.push(sedí ? "Zľava sedí po zaokrúhlení." : "Uvedená zľava nesedí.");
+    }
+  }
+
+  alert(vysledok.join("\n"));
+})();
